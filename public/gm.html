@@ -8,6 +8,7 @@
 </head>
 <body>
 <div id="offline" class="banner hidden">Koneksi ke server terputus…</div>
+
 <div class="card" id="loginCard" style="max-width:26rem;text-align:center">
   <h1>Game Master 🎮</h1>
   <p style="margin-bottom:1.25rem">Masukkan PIN Game Master.</p>
@@ -18,25 +19,42 @@
 
 <div class="card wide hidden" id="mainCard">
   <div id="confetti"></div>
+  <div class="topbar" id="topbar"></div>
 
   <!-- LOBBY -->
   <div id="s-lobby">
-    <h1>Game Master 🎮</h1>
-    <p class="mute">Minta peserta membuka alamat ini di browser laptop masing-masing:</p>
-    <div id="urls" style="margin:.6rem 0 1rem"></div>
+    <h1 id="lobbyTitle">Game Master 🎮</h1>
+    <div id="urlBox">
+      <p class="mute">Minta peserta membuka alamat ini di browser laptop masing-masing:</p>
+      <div id="urls" style="margin:.4rem 0 1rem"></div>
+    </div>
 
-    <h2>1. Pilih kategori</h2>
+    <div class="stepper" style="margin-bottom:.5rem">
+      Jumlah kategori yang akan dimainkan:
+      <button class="btn gray small" id="roundsMinus" aria-label="Kurangi">−</button>
+      <b id="roundsVal">3</b>
+      <button class="btn gray small" id="roundsPlus" aria-label="Tambah">+</button>
+    </div>
+
+    <h2 id="pickTitle">Pilih kategori</h2>
     <div class="cats" id="cats"></div>
 
-    <h2>2. Peserta di room (<span id="count">0</span>)</h2>
+    <div id="standingsBox" class="hidden">
+      <h2>Klasemen sementara</h2>
+      <div class="toolbar"><label>Tampilkan <select class="limitSel"><option value="10">10 besar</option><option value="0">Semua</option></select></label></div>
+      <div class="tblwrap" id="lobbyTable"></div>
+    </div>
+
+    <h2 style="margin-top:1.25rem">Peserta di room (<span id="count">0</span>)</h2>
     <p class="mute" id="emptyNote">Belum ada peserta. Tunggu sampai semua sudah masuk.</p>
     <div class="chips" id="players" style="justify-content:flex-start"></div>
 
     <div class="row" style="justify-content:flex-start">
       <button class="btn green big" id="startBtn" disabled>Mulai Game</button>
+      <button class="btn gray" id="seriesBtn1">Selesai: Lihat Juara Keseluruhan 🏆</button>
       <button class="btn gray" id="clearBtn">Kosongkan Room</button>
     </div>
-    <div class="err" id="err"></div>
+    <div class="err errbox"></div>
   </div>
 
   <!-- COUNTDOWN -->
@@ -55,30 +73,56 @@
       <div>Sisa waktu terlama <b id="liveTime">0:00</b></div>
       <button class="btn red small" id="endBtn">Akhiri Game Sekarang</button>
     </div>
-    <ul class="board top3" id="liveBoard"></ul>
+    <div class="toolbar">
+      <label>Urutkan <select id="sortSel"><option value="total">Total skor</option><option value="round">Ronde ini</option></select></label>
+      <label>Tampilkan <select class="limitSel"><option value="0">Semua</option><option value="10">10 besar</option></select></label>
+    </div>
+    <div class="tblwrap" id="liveTable"></div>
   </div>
 
-  <!-- FINAL -->
-  <div id="s-final" class="hidden">
-    <h1>Final Score Board 🏆</h1>
-    <div class="podium" id="podium"></div>
-    <ul class="board" id="finalBoard"></ul>
+  <!-- HASIL RONDE -->
+  <div id="s-round" class="hidden">
+    <h1 id="roundTitle">Hasil Ronde</h1>
+    <h2 style="margin-top:1rem">Juara ronde ini</h2>
+    <div class="podium" id="roundPodium"></div>
+    <h2>Klasemen total</h2>
+    <div class="toolbar"><label>Tampilkan <select class="limitSel"><option value="10">10 besar</option><option value="0">Semua</option></select></label></div>
+    <div class="tblwrap" id="roundTable"></div>
     <div class="row" style="justify-content:flex-start">
-      <button class="btn big" id="newRoundBtn">Ronde Baru (peserta tetap)</button>
-      <button class="btn gray" id="csvBtn">Unduh Hasil (CSV)</button>
+      <button class="btn big" id="nextBtn">Lanjut ke Ronde Berikutnya</button>
+      <button class="btn green big" id="seriesBtn2">Lihat Juara Keseluruhan 🏆</button>
+      <button class="btn gray" id="csvBtn1">Unduh Hasil (CSV)</button>
+    </div>
+    <div class="err errbox"></div>
+  </div>
+
+  <!-- JUARA KESELURUHAN -->
+  <div id="s-series" class="hidden">
+    <h1>Juara Keseluruhan 🏆</h1>
+    <p class="mute" id="seriesSub"></p>
+    <div class="podium" id="seriesPodium"></div>
+    <div class="toolbar"><label>Tampilkan <select class="limitSel"><option value="0">Semua</option><option value="10">10 besar</option></select></label></div>
+    <div class="tblwrap" id="seriesTable"></div>
+    <div class="row" style="justify-content:flex-start">
+      <button class="btn big" id="newSeriesBtn">Seri Baru (peserta tetap)</button>
+      <button class="btn gray" id="csvBtn2">Unduh Hasil (CSV)</button>
       <button class="btn gray" id="clearBtn2">Kosongkan Room</button>
     </div>
+    <div class="err errbox"></div>
   </div>
 </div>
 
 <script src="/common.js"></script>
 <script>
-let v = null, selCat = null, lastCd = null, cdInt = null, tInt = null;
-const screens = ['lobby', 'count', 'live', 'final'];
+let v = null, lastCd = null, cdInt = null, tInt = null, limit = 0, sortMode = 'total';
+const screens = ['lobby', 'count', 'live', 'round', 'series'];
 const show = (n) => screens.forEach((s) => $('s-' + s).classList.toggle('hidden', s !== n));
+const medals = ['🥇', '🥈', '🥉'];
 let pin = sessionStorage.getItem('tk_pin') || '';
-const post = (p, b) => api(p, b, { 'x-gm-pin': pin }).catch((e) => { $('err').textContent = e.message; });
+const setErr = (m) => document.querySelectorAll('.errbox').forEach((e) => { e.textContent = m || ''; });
+const post = (p, b) => { setErr(''); return api(p, b, { 'x-gm-pin': pin }).catch((e) => { setErr(e.message); }); };
 
+/* ----- login & koneksi ----- */
 function startGM() {
   $('loginCard').classList.add('hidden'); $('mainCard').classList.remove('hidden');
   connectEvents('/events?gm=1&pin=' + encodeURIComponent(pin), {
@@ -98,23 +142,55 @@ $('pinBtn').onclick = login;
 $('pinInput').addEventListener('keyup', (e) => { if (e.key === 'Enter') login(); });
 if (pin) api('/api/gm/check', {}, { 'x-gm-pin': pin }).then(startGM).catch(() => { sessionStorage.removeItem('tk_pin'); });
 
-const STATUS = (p) => p.finished ? 'selesai' : (p.fire ? '🔥🔥🔥 api' : (p.streak > 0 ? '🔥'.repeat(Math.min(p.streak, 5)) + ' ×' + p.streak : ''));
-const row = (p, done) => `<li class="${p.finished && !done ? 'done' : ''}${p.connected ? '' : ' off'}"><span class="rk">${p.rank}</span><span class="nm">${esc(p.name)}</span><span class="sc">${p.score}</span><span class="st">${done ? p.correct + ' benar' : STATUS(p)}</span></li>`;
+/* ----- pembantu tampilan ----- */
+function statusOf(b) { return b.finished ? 'selesai' : (b.fire ? '🔥🔥🔥 api' : (b.streak > 0 ? '🔥×' + b.streak : '')); }
 
+function tableHTML({ rows, played, cur, status, hiLast }) {
+  const n = limit > 0 ? limit : rows.length;
+  const head = `<tr><th>#</th><th>Nama</th>${played.map((c, i) => `<th class="${hiLast && i === played.length - 1 ? 'hi' : ''}">${esc(c)}</th>`).join('')}${cur ? `<th class="live">${esc(v.category)}<br><small>ronde ini</small></th>` : ''}<th>Total</th>${status ? '<th>Status</th>' : ''}</tr>`;
+  const body = rows.slice(0, n).map((b) => {
+    const cls = [b.connected ? '' : 'off', status && b.finished ? 'done' : '', b.shownRank <= 3 ? 'top' + b.shownRank : ''].join(' ');
+    return `<tr class="${cls}"><td class="rk">${b.shownRank}</td><td class="nm" title="${esc(b.name)}">${esc(b.name)}</td>${played.map((c, i) => `<td class="${hiLast && i === played.length - 1 ? 'hi' : ''}">${b.rounds[i] ? b.rounds[i].s : '-'}</td>`).join('')}${cur ? `<td class="live">${b.cur === null ? '-' : b.cur}</td>` : ''}<td class="tot">${b.total}</td>${status ? `<td class="st">${statusOf(b)}</td>` : ''}</tr>`;
+  }).join('');
+  const more = rows.length > n ? `<p class="mute" style="margin-top:.5rem">…dan ${rows.length - n} peserta lainnya (pilih "Semua" untuk menampilkan).</p>` : '';
+  return `<table class="tbl"><thead>${head}</thead><tbody>${body}</tbody></table>${more}`;
+}
+const byTotal = () => v.board.map((b) => Object.assign({}, b, { shownRank: b.rank }));
+const byRound = () => v.board.map((b) => Object.assign({}, b, { shownRank: b.rrank })).sort((a, b) => a.shownRank - b.shownRank || a.name.localeCompare(b.name, 'id'));
+
+function podiumHTML(list) { // list sudah terurut: [{name, score, rank}]
+  return [list[1], list[0], list[2]].map((x, i) => x ? `<div class="pod ${['p2', 'p1', 'p3'][i]}"><div class="medal">${medals[x.rank - 1] || '🏅'}</div><div class="n">${esc(x.name)}</div><div class="s">${x.score}</div></div>` : '').join('');
+}
+
+let confettiKey = '';
 function render() {
+  const showConf = v.phase === 'finished' || v.phase === 'series';
+  if (!showConf) { confettiKey = ''; $('confetti').innerHTML = ''; }
+  const tb = $('topbar');
+  if (v.phase === 'series') tb.innerHTML = `<span class="pill done">Seri selesai · ${v.played.length} kategori</span>`;
+  else tb.innerHTML = `<span class="pill">Ronde ${v.roundNo} dari ${v.totalRounds}</span>` + v.played.map((c) => `<span class="pill done">✓ ${esc(c)}</span>`).join('');
+  if (v.phase !== 'countdown' && v.phase !== 'playing') { clearInterval(cdInt); clearInterval(tInt); }
+
   if (v.phase === 'lobby') {
-    clearInterval(cdInt); clearInterval(tInt); show('lobby');
-    const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
-    const urls = isLocalHost ? v.urls : [location.origin];
+    show('lobby');
+    const isHome = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const urls = isHome ? v.urls : [location.origin];
     $('urls').innerHTML = urls.length ? urls.map((u) => `<div class="url">${esc(u)}</div>`).join('') : '<div class="err">Tidak ada koneksi jaringan terdeteksi.</div>';
-    $('cats').innerHTML = v.categories.map((c) => `<button class="${(v.category || selCat) === c.name ? 'sel' : ''}" data-c="${esc(c.name)}">${esc(c.name)}<small>${c.count} kata</small></button>`).join('');
-    document.querySelectorAll('#cats button').forEach((b) => { b.onclick = () => { selCat = b.dataset.c; post('/api/gm/category', { category: selCat }); }; });
+    $('urlBox').classList.toggle('hidden', v.played.length > 0);
+    $('lobbyTitle').textContent = v.played.length ? `Siap untuk Ronde ${v.roundNo}` : 'Game Master 🎮';
+    $('roundsVal').textContent = v.totalRounds;
+    $('pickTitle').textContent = `Pilih kategori untuk Ronde ${v.roundNo}`;
+    $('cats').innerHTML = v.categories.map((c) => `<button data-c="${esc(c.name)}" class="${v.category === c.name ? 'sel' : ''}" ${c.played ? 'disabled' : ''}>${esc(c.name)}<small>${c.played ? '✓ sudah dimainkan' : c.count + ' kata'}</small></button>`).join('');
+    document.querySelectorAll('#cats button').forEach((b) => { b.onclick = () => post('/api/gm/category', { category: b.dataset.c }); });
+    $('standingsBox').classList.toggle('hidden', v.played.length === 0);
+    if (v.played.length) $('lobbyTable').innerHTML = tableHTML({ rows: byTotal(), played: v.played, cur: false, status: false, hiLast: true });
     $('count').textContent = v.board.length;
     $('emptyNote').classList.toggle('hidden', v.board.length > 0);
     $('players').innerHTML = v.board.map((p) => `<span class="chip">${p.connected ? '' : '⚠️ '}${esc(p.name)} <button class="btn red small" data-k="${esc(p.name)}" title="Keluarkan" style="margin-left:.3rem">✕</button></span>`).join('');
     document.querySelectorAll('#players button').forEach((b) => { b.onclick = () => post('/api/gm/kick', { name: b.dataset.k }); });
     $('startBtn').disabled = !(v.category && v.board.length);
-    $('startBtn').title = !v.category ? 'Pilih kategori dulu' : '';
+    $('startBtn').textContent = `Mulai Ronde ${v.roundNo}`;
+    $('seriesBtn1').classList.toggle('hidden', v.played.length === 0);
   } else if (v.phase === 'countdown') {
     show('count'); $('cdCat').textContent = v.category; lastCd = null; clearInterval(cdInt);
     const tick = () => { const l = Math.ceil((v.startAt - serverNow()) / 1000); if (l !== lastCd) { lastCd = l; $('cdNum').textContent = l > 0 ? l : 'MULAI!'; } };
@@ -122,35 +198,60 @@ function render() {
   } else if (v.phase === 'playing') {
     clearInterval(cdInt); show('live');
     $('liveCat').textContent = v.category; $('liveDone').textContent = v.finishedCount; $('liveTotal').textContent = v.total;
-    $('liveBoard').classList.toggle('multi', v.board.length > 20);
-    $('liveBoard').innerHTML = v.board.map((p) => row(p, false)).join('');
+    $('liveTable').innerHTML = tableHTML({ rows: sortMode === 'round' ? byRound() : byTotal(), played: v.played, cur: true, status: true, hiLast: false });
     clearInterval(tInt);
     const t = () => { const s = Math.max(0, Math.ceil((v.latestEnd - serverNow()) / 1000)); $('liveTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
     t(); tInt = setInterval(t, 500);
   } else if (v.phase === 'finished') {
-    clearInterval(cdInt); clearInterval(tInt); show('final');
-    const medals = ['🥇', '🥈', '🥉'];
-    const top = [v.board[1], v.board[0], v.board[2]].map((p, i) => p && { p, c: ['p2', 'p1', 'p3'][i], m: medals[p.rank - 1] || '🏅' }).filter(Boolean);
-    $('podium').innerHTML = top.map((x) => `<div class="pod ${x.c}"><div class="medal">${x.m}</div><div class="n">${esc(x.p.name)}</div><div class="s">${x.p.score}</div></div>`).join('');
-    $('finalBoard').classList.toggle('multi', v.board.length > 20);
-    $('finalBoard').innerHTML = v.board.map((p) => row(p, true).replace('<span class="rk">', `<span class="rk">`)).join('');
-    confetti($('confetti'));
+    show('round');
+    const last = v.played[v.played.length - 1];
+    $('roundTitle').textContent = `Hasil Ronde ${v.played.length}: ${last}`;
+    const rr = byRound().map((b) => ({ name: b.name, score: b.rounds[b.rounds.length - 1].s, rank: b.shownRank }));
+    $('roundPodium').innerHTML = podiumHTML(rr);
+    $('roundTable').innerHTML = tableHTML({ rows: byTotal(), played: v.played, cur: false, status: false, hiLast: true });
+    const more = v.played.length < v.totalRounds;
+    const allDone = v.categories.every((c) => c.played);
+    $('nextBtn').textContent = more ? `Lanjut ke Ronde ${v.played.length + 1}` : 'Tambah Ronde Ekstra';
+    $('nextBtn').className = more ? 'btn big' : 'btn gray';
+    $('nextBtn').disabled = allDone;
+    $('seriesBtn2').className = more ? 'btn gray' : 'btn green big';
+    if (confettiKey !== 'f' + v.round) { confettiKey = 'f' + v.round; confetti($('confetti')); }
+  } else if (v.phase === 'series') {
+    show('series');
+    $('seriesSub').textContent = 'Total dari ' + v.played.length + ' kategori: ' + v.played.join(' · ');
+    $('seriesPodium').innerHTML = podiumHTML(byTotal().map((b) => ({ name: b.name, score: b.total, rank: b.shownRank })));
+    $('seriesTable').innerHTML = tableHTML({ rows: byTotal(), played: v.played, cur: false, status: false, hiLast: false });
+    if (confettiKey !== 's' + v.round) { confettiKey = 's' + v.round; confetti($('confetti')); }
   }
 }
 
-$('startBtn').onclick = () => { $('err').textContent = ''; post('/api/gm/start'); };
-$('endBtn').onclick = () => { if (confirm('Akhiri game sekarang untuk semua peserta?')) post('/api/gm/end'); };
-$('newRoundBtn').onclick = () => { selCat = null; post('/api/gm/reset'); };
-const clearRoom = () => { if (confirm('Keluarkan SEMUA peserta dari room?')) { selCat = null; post('/api/gm/clear'); } };
+/* ----- kontrol ----- */
+document.querySelectorAll('.limitSel').forEach((sel) => {
+  sel.value = '0';
+  sel.onchange = () => { limit = parseInt(sel.value, 10); document.querySelectorAll('.limitSel').forEach((o) => { o.value = String(limit); }); if (v) render(); };
+});
+$('sortSel').onchange = () => { sortMode = $('sortSel').value; if (v) render(); };
+$('roundsMinus').onclick = () => post('/api/gm/rounds', { n: v.totalRounds - 1 });
+$('roundsPlus').onclick = () => post('/api/gm/rounds', { n: v.totalRounds + 1 });
+$('startBtn').onclick = () => post('/api/gm/start');
+$('endBtn').onclick = () => { if (confirm('Akhiri ronde ini sekarang untuk semua peserta?')) post('/api/gm/end'); };
+$('nextBtn').onclick = () => post('/api/gm/next');
+const toSeries = () => { if (confirm('Tampilkan juara keseluruhan? Setelah ini tidak bisa menambah ronde lagi.')) post('/api/gm/series'); };
+$('seriesBtn1').onclick = toSeries; $('seriesBtn2').onclick = toSeries;
+$('newSeriesBtn').onclick = () => { if (confirm('Mulai seri baru? Semua skor dikosongkan, peserta tetap di room.')) post('/api/gm/reset'); };
+const clearRoom = () => { if (confirm('Keluarkan SEMUA peserta dari room?')) post('/api/gm/clear'); };
 $('clearBtn').onclick = clearRoom; $('clearBtn2').onclick = clearRoom;
-$('csvBtn').onclick = () => {
+
+function csv() {
   const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
-  const lines = [['Peringkat', 'Nama', 'Skor', 'Benar', 'Salah', 'Dilewati', 'Streak Terbaik'].join(',')];
-  v.board.forEach((p) => lines.push([p.rank, q(p.name), p.score, p.correct, p.wrong, p.skipped, p.bestStreak].join(',')));
+  const head = ['Peringkat', 'Nama', ...v.played.map(q), 'Total Skor', 'Total Jawaban Benar'];
+  const lines = [head.join(',')];
+  v.board.forEach((b) => lines.push([b.rank, q(b.name), ...v.played.map((c, i) => (b.rounds[i] ? b.rounds[i].s : 0)), b.total, b.totalCorrect].join(',')));
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = 'hasil-tebak-kata-' + (v.category || '').replace(/\s+/g, '-').toLowerCase() + '.csv'; a.click();
-};
+  a.download = 'hasil-tebak-kata.csv'; a.click();
+}
+$('csvBtn1').onclick = csv; $('csvBtn2').onclick = csv;
 </script>
 </body>
 </html>

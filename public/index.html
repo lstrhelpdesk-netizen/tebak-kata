@@ -21,14 +21,23 @@
 
   <!-- LOBBY -->
   <div id="s-lobby" class="hidden">
-    <h1>Kamu sudah masuk! 🎉</h1>
-    <p>Halo, <b id="lobbyName"></b>. Tunggu Game Master memulai permainan.</p>
-    <p class="mute" style="margin-top:1rem"><span id="lobbyCount">0</span> peserta di room</p>
-    <div class="chips" id="lobbyChips"></div>
+    <h1 id="lobbyTitle">Kamu sudah masuk! 🎉</h1>
+    <p>Halo, <b id="lobbyName"></b>. <span id="lobbyMsg">Tunggu Game Master memulai permainan.</span></p>
+    <div id="lobbyTotal" class="hidden" style="margin-top:1rem">
+      <p class="mute">Peringkat total sementara</p>
+      <div style="font-size:3rem;font-weight:800;color:var(--primary-d)" id="lobbyRank"></div>
+      <p>Total skor: <span class="val score" id="lobbyScore"></span></p>
+      <div class="brk" id="lobbyBrk"></div>
+    </div>
+    <div id="lobbyPeople">
+      <p class="mute" style="margin-top:1rem"><span id="lobbyCount">0</span> peserta di room</p>
+      <div class="chips" id="lobbyChips"></div>
+    </div>
   </div>
 
   <!-- COUNTDOWN -->
   <div id="s-count" class="hidden">
+    <p class="mute" id="cdRound"></p>
     <p class="mute">Kategori</p>
     <h2 id="cdCat"></h2>
     <div class="big-count" id="cdNum">3</div>
@@ -64,16 +73,19 @@
     <p class="mute" style="margin-top:.5rem"><span id="waitDone">0</span> dari <span id="waitTotal">0</span> peserta sudah selesai</p>
   </div>
 
-  <!-- FINAL -->
+  <!-- HASIL RONDE / JUARA -->
   <div id="s-final" class="hidden">
     <div id="confetti"></div>
     <div style="position:relative;z-index:2">
-      <h1>Permainan Selesai! 🏆</h1>
-      <p class="mute">Peringkatmu</p>
+      <h1 id="finTitle"></h1>
+      <p class="mute" id="finLabel"></p>
       <div style="font-size:3.5rem;font-weight:800;color:var(--primary-d)" id="myRank">-</div>
-      <p style="font-size:1.25rem;margin:.5rem 0 1.25rem">Skor akhir: <span class="val score" id="finalScore">0</span> &nbsp;·&nbsp; Benar: <b id="finalCorrect">0</b></p>
+      <p style="font-size:1.25rem;margin:.5rem 0" id="finLine"></p>
+      <div class="brk" id="finBrk"></div>
+      <p id="finSub" style="margin-bottom:1rem"></p>
+      <h2 id="finTopTitle" style="font-size:1.1rem"></h2>
       <ul class="board" id="topBoard" style="text-align:left"></ul>
-      <p class="mute" style="margin-top:1rem">Tunggu Game Master untuk ronde berikutnya.</p>
+      <p class="mute" style="margin-top:1rem" id="finFoot"></p>
     </div>
   </div>
 </div>
@@ -127,10 +139,15 @@ function render(v) {
   if (v.phase === 'lobby') {
     stopAll(); show('lobby');
     $('lobbyName').textContent = v.name; $('lobbyCount').textContent = v.count;
+    const hasPlayed = v.myRounds.length > 0;
+    $('lobbyTitle').textContent = hasPlayed ? `Ronde ${v.roundNo} segera dimulai` : 'Kamu sudah masuk! 🎉';
+    $('lobbyMsg').textContent = hasPlayed ? 'Menunggu Game Master memilih kategori berikutnya.' : 'Tunggu Game Master memulai permainan.';
+    $('lobbyTotal').classList.toggle('hidden', !hasPlayed); $('lobbyPeople').classList.toggle('hidden', hasPlayed);
+    if (hasPlayed) { $('lobbyRank').textContent = '#' + v.myRank; $('lobbyScore').textContent = v.myTotal; $('lobbyBrk').innerHTML = brk(v.myRounds); }
     $('lobbyChips').innerHTML = (v.players || []).map((n) => `<span class="chip${n === v.name ? ' me' : ''}">${esc(n)}</span>`).join('');
   } else if (v.phase === 'countdown') {
     clearInterval(timerInt); musicOff(); show('count');
-    $('cdCat').textContent = v.category; lastCd = null;
+    $('cdCat').textContent = v.category; $('cdRound').textContent = `Ronde ${v.roundNo} dari ${v.totalRounds}`; lastCd = null;
     clearInterval(cdInt);
     const tick = () => {
       const left = Math.ceil((v.startAt - serverNow()) / 1000);
@@ -140,7 +157,7 @@ function render(v) {
   } else if (v.phase === 'playing') {
     clearInterval(cdInt);
     if (v.finished) { clearInterval(timerInt); musicOff(); show('wait'); $('waitScore').textContent = v.score; $('waitDone').textContent = v.finishedCount || 0; $('waitTotal').textContent = v.total || 0; return; }
-    show('game'); $('cat').textContent = 'Kategori: ' + v.category;
+    show('game'); $('cat').textContent = `Ronde ${v.roundNo}/${v.totalRounds} · ${v.category}` + (v.prevTotal > 0 ? ` · Total sebelumnya: ${v.prevTotal}` : '');
     $('score').textContent = v.score;
     drawGauge(v.streak);
     const q = v.question;
@@ -163,14 +180,23 @@ function render(v) {
     };
     upd(); timerInt = setInterval(upd, 200);
     musicOn();
-  } else if (v.phase === 'finished') {
+  } else if (v.phase === 'finished' || v.phase === 'series') {
     stopAll(); show('final');
-    $('myRank').textContent = '#' + v.rank;
-    $('finalScore').textContent = v.score; $('finalCorrect').textContent = v.correct;
-    $('topBoard').innerHTML = v.top.map((r) => `<li class="${r.name === v.name ? 'done' : ''}"><span class="rk">${r.rank}</span><span class="nm">${esc(r.name)}${r.name === v.name ? ' (kamu)' : ''}</span><span class="sc">${r.score}</span><span class="st">${r.correct} benar</span></li>`).join('');
+    const series = v.phase === 'series';
+    $('finTitle').textContent = series ? 'Juara Keseluruhan 🏆' : `Ronde ${v.roundNo} selesai! 🎯`;
+    $('finLabel').textContent = series ? 'Peringkat keseluruhanmu' : 'Peringkat ronde ini';
+    $('myRank').textContent = '#' + (series ? v.myRank : v.roundRank);
+    $('finLine').innerHTML = series ? `Total skor: <span class="val score">${v.myTotal}</span>` : `Skor ronde ini: <span class="val score">${v.score}</span> &nbsp;·&nbsp; Benar: <b>${v.correct}</b>`;
+    $('finBrk').innerHTML = brk(v.myRounds);
+    $('finSub').innerHTML = series ? '' : `Total sementara: <b>${v.myTotal}</b> · Peringkat total: <b>#${v.myRank}</b>`;
+    $('finTopTitle').textContent = series ? '10 Besar Keseluruhan' : 'Klasemen Total (10 besar)';
+    $('topBoard').innerHTML = v.top.map((r) => `<li class="${r.name === v.name ? 'me' : ''}"><span class="rk">${r.rank}</span><span class="nm">${esc(r.name)}${r.name === v.name ? ' (kamu)' : ''}</span><span class="sc">${r.score}</span><span class="st">${r.correct} benar</span></li>`).join('');
+    $('finFoot').textContent = series ? 'Terima kasih sudah bermain!' : 'Tunggu Game Master untuk ronde berikutnya.';
     confetti($('confetti'));
   }
 }
+
+const brk = (rounds) => rounds.map((r) => `<span>${esc(r.category)}: <b>${r.score}</b></span>`).join('');
 
 function drawGauge(streak) {
   $('gauge').innerHTML = '';

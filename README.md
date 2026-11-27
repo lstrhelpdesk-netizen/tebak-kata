@@ -14,17 +14,30 @@ peserta (sampai 70-an orang) bermain dari browser laptop masing-masing.
 
 Tidak perlu `npm install`. Tidak perlu internet, cukup satu jaringan Wi-Fi/LAN yang sama.
 
-## Alur permainan
+## Alur permainan (multi-kategori, skor akumulasi)
 **Peserta:** buka alamat dari GM → isi nama → "Masuk Room". Nama tidak boleh sama dengan peserta lain
 (huruf besar/kecil dan spasi di ujung tidak dibedakan). Kalau halaman ter-refresh atau Wi-Fi putus,
 buka lagi alamat yang sama dan masuk dengan nama yang sama untuk lanjut (skor tetap aman).
+Peserta baru tidak bisa masuk setelah ronde pertama dimulai.
 
-**GM:** (1) pilih kategori, (2) cek daftar peserta (tombol ✕ untuk mengeluarkan), (3) **Mulai Game**.
-Layar peserta menampilkan hitung mundur 3-2-1, lalu permainan berjalan. GM melihat **Live Point Board**.
-Game berakhir otomatis saat semua peserta selesai (waktu habis atau semua kata terjawab);
-GM juga bisa menekan **Akhiri Game Sekarang**. Hasil akhir tampil di layar GM (podium + daftar)
-dan di layar peserta (peringkat masing-masing + 10 besar). Tombol **Unduh Hasil (CSV)** bisa dibuka di Excel.
-**Ronde Baru** mengembalikan semua ke lobby dengan peserta tetap di room.
+**GM, untuk setiap ronde:**
+1. Atur **jumlah kategori** (default 3, tombol − / +), lalu pilih **kategori**. Kategori yang sudah dimainkan terkunci.
+2. Pastikan semua peserta sudah masuk, lalu **Mulai Ronde**. Layar peserta menampilkan hitung mundur 3-2-1.
+3. Selama ronde, **Live Point Board** menampilkan skor per kategori, skor ronde berjalan, dan **total**
+   (urutkan berdasarkan "Total skor" atau "Ronde ini"). Pilih "10 besar" atau "Semua" untuk 70 peserta.
+4. Ronde selesai otomatis saat semua peserta selesai (atau tekan **Akhiri Game Sekarang**).
+   Muncul **Hasil Ronde**: podium ronde ini + klasemen total per kategori.
+5. Tekan **Lanjut ke Ronde Berikutnya**, pilih kategori baru. Skor terakumulasi.
+6. Setelah kategori terakhir, tekan **Lihat Juara Keseluruhan** untuk podium dan klasemen akhir
+   (total + rincian per kategori). **Unduh Hasil (CSV)** tersedia untuk Excel.
+7. **Seri Baru** mengosongkan semua skor dengan peserta tetap di room.
+
+Peserta melihat peringkat ronde, total skor, peringkat total, dan rincian per kategori di layarnya masing-masing.
+
+## Kategori tersedia
+KOTA DI INDONESIA, NAMA HEWAN, NAMA BUAH, NAMA NEGARA, MAKANAN DAN MINUMAN, DUNIA KANTOR, TEKNOLOGI, PROFESI.
+Tambah kategori sendiri (misalnya nama divisi, produk, atau istilah internal perusahaan) dengan mengedit `kata.json`:
+satu kategori = satu daftar kata HURUF BESAR (disarankan minimal 40-50 kata), lalu jalankan ulang server.
 
 ## Aturan poin (sama dengan prototype)
 - Waktu awal 60 detik per peserta.
@@ -33,11 +46,12 @@ dan di layar peserta (peringkat masing-masing + 10 besar). Tombol **Unduh Hasil 
 - Beruntun 6x benar: Mode Api — poin dasar +2 untuk jawaban berikutnya dan +1 detik tiap jawaban benar.
 - Jawaban salah atau Lewati mereset beruntun dan Mode Api.
 - Skor sama diurutkan berdasarkan jumlah jawaban benar; jika masih sama, peringkatnya sama.
+- Peringkat total = jumlah skor semua kategori (tie-break: total jawaban benar).
 
 ## Catatan
 - Semua peserta mendapat **urutan kata yang sama**. Kunci jawaban dan timer ada di server, jadi tidak bisa dicurangi lewat browser.
 - Halaman `/gm` dilindungi **PIN Game Master**. Atur sendiri dengan variabel `GM_PIN`; jika tidak diatur, PIN acak ditampilkan di jendela server.
-- Peserta tidak bisa masuk setelah game dimulai (room terkunci sampai Ronde Baru).
+- Peserta tidak bisa masuk setelah ronde pertama dimulai (room terkunci sampai Seri Baru).
 - Mengubah daftar kata: edit `kata.json` (satu kategori = satu daftar kata, HURUF BESAR), lalu jalankan ulang server.
 - Mengganti port: `PORT=4000 node server.js` (Windows: `set PORT=4000 && node server.js`).
   Mengganti durasi: `GAME_TIME=90 node server.js`.
