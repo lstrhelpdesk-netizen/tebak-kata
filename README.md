@@ -21,7 +21,7 @@ buka lagi alamat yang sama dan masuk dengan nama yang sama untuk lanjut (skor te
 Peserta baru tidak bisa masuk setelah ronde pertama dimulai.
 
 **GM, untuk setiap ronde:**
-1. Atur **jumlah kategori** (default 3, tombol − / +), lalu pilih **kategori**. Kategori yang sudah dimainkan terkunci.
+1. Atur **jumlah kategori** (default 3, tombol − / +), lalu pilih **kategori** (manual atau 🎲 Acak). Kategori yang sudah dimainkan terkunci.
 2. Pastikan semua peserta sudah masuk, lalu **Mulai Ronde**. Layar peserta menampilkan hitung mundur 3-2-1.
 3. Selama ronde, **Live Point Board** menampilkan skor per kategori, skor ronde berjalan, dan **total**
    (urutkan berdasarkan "Total skor" atau "Ronde ini"). Pilih "10 besar" atau "Semua" untuk 70 peserta.
@@ -35,7 +35,9 @@ Peserta baru tidak bisa masuk setelah ronde pertama dimulai.
 Peserta melihat peringkat ronde, total skor, peringkat total, dan rincian per kategori di layarnya masing-masing.
 
 ## Kategori tersedia
-KOTA DI INDONESIA, NAMA HEWAN, NAMA BUAH, NAMA NEGARA, MAKANAN DAN MINUMAN, DUNIA KANTOR, TEKNOLOGI, PROFESI.
+KOTA DI INDONESIA, NAMA HEWAN, NAMA BUAH, NAMA NEGARA, MAKANAN DAN MINUMAN, DUNIA KANTOR, TEKNOLOGI, PROFESI,
+OLAHRAGA, BUAH DAN SAYUR, IBU KOTA NEGARA.
+GM bisa memilih kategori sendiri atau menekan **🎲 Acak Kategori** (dipilih acak dari kategori yang belum dimainkan).
 Tambah kategori sendiri (misalnya nama divisi, produk, atau istilah internal perusahaan) dengan mengedit `kata.json`:
 satu kategori = satu daftar kata HURUF BESAR (disarankan minimal 40-50 kata), lalu jalankan ulang server.
 

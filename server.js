@@ -290,6 +290,14 @@ const server = http.createServer(async (req, res) => {
       if (room.played.includes(body.category)) return bad('Kategori ini sudah dimainkan.');
       room.category = body.category; pushGM(); return ok();
     }
+    if (act === 'random') { // pilih kategori acak dari yang belum dimainkan
+      if (room.phase !== 'lobby') return bad('Tidak valid.');
+      let pool = Object.keys(WORDS).filter((k) => !room.played.includes(k));
+      if (!pool.length) return bad('Semua kategori sudah dimainkan.');
+      if (pool.length > 1 && room.category) pool = pool.filter((k) => k !== room.category);
+      room.category = pool[crypto.randomInt(pool.length)];
+      pushGM(); return json(res, 200, { ok: true, category: room.category });
+    }
     if (act === 'rounds') {
       const n = Math.max(1, Math.min(Object.keys(WORDS).length, parseInt(body.n, 10) || 3));
       room.totalRounds = Math.max(n, room.played.length); pushAll(); return ok();

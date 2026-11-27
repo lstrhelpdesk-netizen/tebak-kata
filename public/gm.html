@@ -37,6 +37,10 @@
     </div>
 
     <h2 id="pickTitle">Pilih kategori</h2>
+    <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+      <button class="btn" id="randBtn">🎲 Acak Kategori</button>
+      <span class="mute" id="chosenNote"></span>
+    </div>
     <div class="cats" id="cats"></div>
 
     <div id="standingsBox" class="hidden">
@@ -162,7 +166,7 @@ function podiumHTML(list) { // list sudah terurut: [{name, score, rank}]
   return [list[1], list[0], list[2]].map((x, i) => x ? `<div class="pod ${['p2', 'p1', 'p3'][i]}"><div class="medal">${medals[x.rank - 1] || '🏅'}</div><div class="n">${esc(x.name)}</div><div class="s">${x.score}</div></div>` : '').join('');
 }
 
-let confettiKey = '';
+let confettiKey = '', rolling = false;
 function render() {
   const showConf = v.phase === 'finished' || v.phase === 'series';
   if (!showConf) { confettiKey = ''; $('confetti').innerHTML = ''; }
@@ -180,8 +184,12 @@ function render() {
     $('lobbyTitle').textContent = v.played.length ? `Siap untuk Ronde ${v.roundNo}` : 'Game Master 🎮';
     $('roundsVal').textContent = v.totalRounds;
     $('pickTitle').textContent = `Pilih kategori untuk Ronde ${v.roundNo}`;
-    $('cats').innerHTML = v.categories.map((c) => `<button data-c="${esc(c.name)}" class="${v.category === c.name ? 'sel' : ''}" ${c.played ? 'disabled' : ''}>${esc(c.name)}<small>${c.played ? '✓ sudah dimainkan' : c.count + ' kata'}</small></button>`).join('');
-    document.querySelectorAll('#cats button').forEach((b) => { b.onclick = () => post('/api/gm/category', { category: b.dataset.c }); });
+    $('chosenNote').textContent = v.category ? 'Kategori terpilih: ' + v.category : 'Belum ada kategori dipilih.';
+    $('randBtn').disabled = rolling || v.categories.every((c) => c.played);
+    if (!rolling) {
+      $('cats').innerHTML = v.categories.map((c) => `<button data-c="${esc(c.name)}" class="${v.category === c.name ? 'sel' : ''}" ${c.played ? 'disabled' : ''}>${esc(c.name)}<small>${c.played ? '✓ sudah dimainkan' : c.count + ' kata'}</small></button>`).join('');
+      document.querySelectorAll('#cats button').forEach((b) => { b.onclick = () => post('/api/gm/category', { category: b.dataset.c }); });
+    }
     $('standingsBox').classList.toggle('hidden', v.played.length === 0);
     if (v.played.length) $('lobbyTable').innerHTML = tableHTML({ rows: byTotal(), played: v.played, cur: false, status: false, hiLast: true });
     $('count').textContent = v.board.length;
@@ -234,6 +242,15 @@ $('sortSel').onchange = () => { sortMode = $('sortSel').value; if (v) render(); 
 $('roundsMinus').onclick = () => post('/api/gm/rounds', { n: v.totalRounds - 1 });
 $('roundsPlus').onclick = () => post('/api/gm/rounds', { n: v.totalRounds + 1 });
 $('startBtn').onclick = () => post('/api/gm/start');
+$('randBtn').onclick = () => {
+  if (rolling || !v || v.phase !== 'lobby') return;
+  const btns = [...document.querySelectorAll('#cats button:not(:disabled)')];
+  if (!btns.length) return;
+  rolling = true; $('randBtn').disabled = true; $('chosenNote').textContent = 'Mengacak…';
+  let i = Math.floor(Math.random() * btns.length);
+  const iv = setInterval(() => { btns.forEach((b) => b.classList.remove('sel')); btns[i++ % btns.length].classList.add('sel'); }, 90);
+  setTimeout(async () => { clearInterval(iv); await post('/api/gm/random'); rolling = false; if (v) render(); }, 1400);
+};
 $('endBtn').onclick = () => { if (confirm('Akhiri ronde ini sekarang untuk semua peserta?')) post('/api/gm/end'); };
 $('nextBtn').onclick = () => post('/api/gm/next');
 const toSeries = () => { if (confirm('Tampilkan juara keseluruhan? Setelah ini tidak bisa menambah ronde lagi.')) post('/api/gm/series'); };
