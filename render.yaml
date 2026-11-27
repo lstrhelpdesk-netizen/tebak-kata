@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: tebak-kata
+    runtime: node
+    plan: free
+    buildCommand: echo "tidak ada build"
+    startCommand: node server.js
+    healthCheckPath: /ping
+    envVars:
+      - key: GM_PIN
+        sync: false

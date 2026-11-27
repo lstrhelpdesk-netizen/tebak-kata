@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tebak Kata - Peserta</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="center">
+<div id="offline" class="banner hidden">Koneksi terputus, mencoba menyambung lagi…</div>
+
+<div class="card">
+  <!-- JOIN -->
+  <div id="s-join">
+    <h1>Tebak Kata 🔤</h1>
+    <p style="margin-bottom:1.25rem">Masukkan namamu untuk masuk ke room.</p>
+    <input type="text" id="nameInput" maxlength="20" placeholder="Nama kamu" autocomplete="off">
+    <div class="err" id="joinErr"></div>
+    <div class="row"><button class="btn big" id="joinBtn">Masuk Room</button></div>
+  </div>
+
+  <!-- LOBBY -->
+  <div id="s-lobby" class="hidden">
+    <h1>Kamu sudah masuk! 🎉</h1>
+    <p>Halo, <b id="lobbyName"></b>. Tunggu Game Master memulai permainan.</p>
+    <p class="mute" style="margin-top:1rem"><span id="lobbyCount">0</span> peserta di room</p>
+    <div class="chips" id="lobbyChips"></div>
+  </div>
+
+  <!-- COUNTDOWN -->
+  <div id="s-count" class="hidden">
+    <p class="mute">Kategori</p>
+    <h2 id="cdCat"></h2>
+    <div class="big-count" id="cdNum">3</div>
+    <p>Bersiap…</p>
+  </div>
+
+  <!-- GAME -->
+  <div id="s-game" class="hidden">
+    <div class="header">
+      <div>Skor: <span id="score" class="val score">0</span></div>
+      <button id="muteBtn" style="background:none;border:none;font-size:1.5rem;cursor:pointer" aria-label="Suara">🔊</button>
+      <div>Waktu: <span id="time" class="val time">60</span></div>
+    </div>
+    <h1>Tebak Kata!</h1>
+    <p id="cat">Kategori</p>
+    <p id="bonusTag"></p>
+    <div id="word">…</div>
+    <div id="gauge"></div>
+    <div id="streakTag"></div>
+    <div style="margin:1rem 0"><input type="text" id="answer" placeholder="Ketik jawabanmu di sini..." autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+    <div id="fb"></div>
+    <div class="row" style="margin-top:.75rem">
+      <button id="submitBtn" class="btn green">Kirim</button>
+      <button id="skipBtn" class="btn gray">Lewati &rarr;</button>
+    </div>
+  </div>
+
+  <!-- MENUNGGU -->
+  <div id="s-wait" class="hidden">
+    <h1>Waktu habis! ⏱️</h1>
+    <p style="font-size:1.4rem;margin:1rem 0">Skormu: <span class="val score" id="waitScore">0</span></p>
+    <p>Menunggu peserta lain selesai…</p>
+    <p class="mute" style="margin-top:.5rem"><span id="waitDone">0</span> dari <span id="waitTotal">0</span> peserta sudah selesai</p>
+  </div>
+
+  <!-- FINAL -->
+  <div id="s-final" class="hidden">
+    <div id="confetti"></div>
+    <div style="position:relative;z-index:2">
+      <h1>Permainan Selesai! 🏆</h1>
+      <p class="mute">Peringkatmu</p>
+      <div style="font-size:3.5rem;font-weight:800;color:var(--primary-d)" id="myRank">-</div>
+      <p style="font-size:1.25rem;margin:.5rem 0 1.25rem">Skor akhir: <span class="val score" id="finalScore">0</span> &nbsp;·&nbsp; Benar: <b id="finalCorrect">0</b></p>
+      <ul class="board" id="topBoard" style="text-align:left"></ul>
+      <p class="mute" style="margin-top:1rem">Tunggu Game Master untuk ronde berikutnya.</p>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+let token = localStorage.getItem('tk_token'), myName = localStorage.getItem('tk_name');
+let es = null, lastSeq = 0, locked = false, pending = null, curView = null, timerInt = null, cdInt = null;
+let curN = null, lastCd = null, curRound = null;
+const screens = ['join', 'lobby', 'count', 'game', 'wait', 'final'];
+const show = (n) => screens.forEach((s) => $('s-' + s).classList.toggle('hidden', s !== n));
+
+/* ----- join ----- */
+async function join() {
+  const name = $('nameInput').value;
+  $('joinErr').textContent = ''; $('joinBtn').disabled = true; initAudio();
+  try {
+    const r = await api('/api/join', { name, token: token && myName && myName.toLowerCase() === name.trim().toLowerCase() ? token : '' });
+    token = r.token; myName = r.name;
+    localStorage.setItem('tk_token', token); localStorage.setItem('tk_name', myName);
+    connect();
+  } catch (e) { $('joinErr').textContent = e.message; }
+  $('joinBtn').disabled = false;
+}
+$('joinBtn').onclick = join;
+$('nameInput').addEventListener('keyup', (e) => { if (e.key === 'Enter') join(); });
+
+function connect() {
+  if (es) es.close();
+  es = connectEvents('/events?token=' + encodeURIComponent(token), {
+    onState: onState,
+    onGone: () => { localStorage.removeItem('tk_token'); token = null; stopAll(); show('join'); $('joinErr').textContent = 'Sesi berakhir. Silakan masuk lagi.'; },
+    onOnline: () => $('offline').classList.add('hidden'),
+    onOffline: () => $('offline').classList.remove('hidden'),
+  });
+}
+
+function stopAll() { clearInterval(timerInt); clearInterval(cdInt); musicOff(); locked = false; pending = null; }
+
+/* ----- state ----- */
+function onState(v) {
+  syncClock(v.now);
+  if (locked) { pending = v; return; }
+  render(v);
+}
+
+function render(v) {
+  lastSeq = Math.max(lastSeq, v.seq);
+  curView = v;
+  if (v.round !== curRound) { curRound = v.round; curN = null; $('streakTag').textContent = ''; $('fb').textContent = ''; }
+  if (v.phase === 'lobby') {
+    stopAll(); show('lobby');
+    $('lobbyName').textContent = v.name; $('lobbyCount').textContent = v.count;
+    $('lobbyChips').innerHTML = (v.players || []).map((n) => `<span class="chip${n === v.name ? ' me' : ''}">${esc(n)}</span>`).join('');
+  } else if (v.phase === 'countdown') {
+    clearInterval(timerInt); musicOff(); show('count');
+    $('cdCat').textContent = v.category; lastCd = null;
+    clearInterval(cdInt);
+    const tick = () => {
+      const left = Math.ceil((v.startAt - serverNow()) / 1000);
+      if (left !== lastCd) { lastCd = left; if (left > 0) { sndTick(); $('cdNum').textContent = left; } else { sndGo(); $('cdNum').textContent = 'MULAI!'; } }
+    };
+    tick(); cdInt = setInterval(tick, 100);
+  } else if (v.phase === 'playing') {
+    clearInterval(cdInt);
+    if (v.finished) { clearInterval(timerInt); musicOff(); show('wait'); $('waitScore').textContent = v.score; $('waitDone').textContent = v.finishedCount || 0; $('waitTotal').textContent = v.total || 0; return; }
+    show('game'); $('cat').textContent = 'Kategori: ' + v.category;
+    $('score').textContent = v.score;
+    drawGauge(v.streak);
+    const q = v.question;
+    if (q && q.n !== curN) {
+      curN = q.n;
+      $('word').textContent = q.scrambled;
+      $('word').className = (q.bonus ? 'bonus ' : '') + (v.fire ? 'fire' : '');
+      const L = q.scrambled.length;
+      $('word').style.fontSize = L > 12 ? '1.5rem' : L > 9 ? '1.8rem' : '2.25rem';
+      $('word').style.letterSpacing = L > 12 ? '.2em' : L > 9 ? '.3em' : '.5em';
+      $('bonusTag').textContent = q.bonus ? '✨ Kata Bonus (+3 Poin) ✨' : '';
+      $('answer').value = '';
+    }
+    setDisabled(false); $('answer').focus();
+    clearInterval(timerInt);
+    const upd = () => {
+      const left = Math.max(0, Math.ceil((v.endsAt - serverNow()) / 1000));
+      $('time').textContent = left;
+      if (left <= 0) setDisabled(true);
+    };
+    upd(); timerInt = setInterval(upd, 200);
+    musicOn();
+  } else if (v.phase === 'finished') {
+    stopAll(); show('final');
+    $('myRank').textContent = '#' + v.rank;
+    $('finalScore').textContent = v.score; $('finalCorrect').textContent = v.correct;
+    $('topBoard').innerHTML = v.top.map((r) => `<li class="${r.name === v.name ? 'done' : ''}"><span class="rk">${r.rank}</span><span class="nm">${esc(r.name)}${r.name === v.name ? ' (kamu)' : ''}</span><span class="sc">${r.score}</span><span class="st">${r.correct} benar</span></li>`).join('');
+    confetti($('confetti'));
+  }
+}
+
+function drawGauge(streak) {
+  $('gauge').innerHTML = '';
+  for (let i = 0; i < 6; i++) { const s = document.createElement('span'); s.className = 'fi' + (i < streak ? ' on' : ''); s.textContent = '🔥'; $('gauge').appendChild(s); }
+}
+function setDisabled(d) { ['submitBtn', 'skipBtn', 'answer'].forEach((id) => { $(id).disabled = d; }); }
+
+/* ----- jawab ----- */
+async function submit(skip) {
+  if (locked || !curView || curView.phase !== 'playing' || !curView.question) return;
+  const txt = $('answer').value;
+  if (!skip && !txt.trim()) return;
+  locked = true; setDisabled(true);
+  let r;
+  try { r = await api(skip ? '/api/skip' : '/api/answer', { token, answer: txt }); }
+  catch (e) { locked = false; setDisabled(false); $('fb').style.color = '#ef4444'; $('fb').textContent = e.message; return; }
+  const v = r.view; syncClock(v.now);
+  const res = r.result || {};
+  const fb = $('fb');
+  $('score').textContent = v.score !== undefined ? v.score : $('score').textContent;
+  drawGauge(v.streak || 0);
+  if (skip) {
+    sndBad(); locked = false; finishLock(v); return;
+  }
+  if (res.correct) {
+    fb.textContent = `BENAR! (+${res.points})`; fb.style.color = '#22c55e'; sndOk();
+    $('score').classList.add('spop');
+    if (res.event === 'streak') { $('streakTag').textContent = `🔥 BERUNTUN 3x! +${res.bonus} Poin & +5 Detik! 🔥`; $('time').classList.add('tpulse'); }
+    else if (res.event === 'fire') { $('streakTag').textContent = '🔥🔥🔥 MODE API AKTIF! (Poin Dasar +2 & +1 Detik) 🔥🔥🔥'; }
+    $('time').textContent = Math.max(0, Math.ceil((v.endsAt - serverNow()) / 1000));
+  } else if (res.late) {
+    fb.textContent = 'Waktu habis!'; fb.style.color = '#ef4444';
+  } else {
+    fb.textContent = `SALAH! Jawaban: ${res.word}`; fb.style.color = '#ef4444'; sndBad();
+    $('answer').classList.add('shake');
+  }
+  fb.classList.add('pop');
+  curView.endsAt = v.endsAt; // jam terus berjalan dengan waktu terbaru
+  setTimeout(() => {
+    fb.classList.remove('pop'); $('answer').classList.remove('shake'); $('score').classList.remove('spop'); $('time').classList.remove('tpulse');
+    fb.textContent = ''; $('streakTag').textContent = '';
+    locked = false; finishLock(v);
+  }, res.late ? 0 : 1200);
+}
+function finishLock(v) {
+  const p = pending; pending = null;
+  render(p && p.seq > v.seq ? p : v);
+}
+$('submitBtn').onclick = () => submit(false);
+$('skipBtn').onclick = () => submit(true);
+$('answer').addEventListener('keyup', (e) => { if (e.key === 'Enter') submit(false); });
+$('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? '🔇' : '🔊'; if (muted) musicOff(); else if (curView && curView.phase === 'playing') musicOn(); };
+
+/* ----- mulai ----- */
+show('join');
+if (token && myName) { $('nameInput').value = myName; connect(); }
+</script>
+</body>
+</html>
