@@ -36,7 +36,7 @@ Peserta melihat peringkat ronde, total skor, peringkat total, dan rincian per ka
 
 ## Kategori tersedia
 KOTA DI INDONESIA, NAMA HEWAN, NAMA BUAH, NAMA NEGARA, MAKANAN DAN MINUMAN, DUNIA KANTOR, TEKNOLOGI, PROFESI,
-OLAHRAGA, BUAH DAN SAYUR, IBU KOTA NEGARA.
+OLAHRAGA, BUAH DAN SAYUR, IBU KOTA NEGARA, ISTILAH PERBANKAN.
 GM bisa memilih kategori sendiri atau menekan **🎲 Acak Kategori** (dipilih acak dari kategori yang belum dimainkan).
 Tambah kategori sendiri (misalnya nama divisi, produk, atau istilah internal perusahaan) dengan mengedit `kata.json`:
 satu kategori = satu daftar kata HURUF BESAR (disarankan minimal 40-50 kata), lalu jalankan ulang server.
@@ -51,7 +51,7 @@ satu kategori = satu daftar kata HURUF BESAR (disarankan minimal 40-50 kata), la
 - Peringkat total = jumlah skor semua kategori (tie-break: total jawaban benar).
 
 ## Catatan
-- Semua peserta mendapat **urutan kata yang sama**. Kunci jawaban dan timer ada di server, jadi tidak bisa dicurangi lewat browser.
+- Setiap peserta mendapat **urutan kata dan susunan huruf acak yang berbeda**, sehingga tidak bisa saling menyontek. Posisi kata bonus (lebih dari 10 huruf) dibuat sama untuk semua peserta agar peluang poinnya setara. Kunci jawaban dan timer ada di server, jadi tidak bisa dicurangi lewat browser.
 - Halaman `/gm` dilindungi **PIN Game Master**. Atur sendiri dengan variabel `GM_PIN`; jika tidak diatur, PIN acak ditampilkan di jendela server.
 - Peserta tidak bisa masuk setelah ronde pertama dimulai (room terkunci sampai Seri Baru).
 - Mengubah daftar kata: edit `kata.json` (satu kategori = satu daftar kata, HURUF BESAR), lalu jalankan ulang server.

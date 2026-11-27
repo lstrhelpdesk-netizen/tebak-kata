@@ -24,7 +24,6 @@ const room = {
   totalRounds: 3,
   played: [],       // kategori yang sudah selesai dimainkan
   startAt: 0,
-  questions: [],
   players: new Map(),
   sorted: [],
 };
@@ -40,7 +39,7 @@ const sum = (arr, f) => arr.reduce((n, x) => n + f(x), 0);
 const inPlay = () => room.phase === 'playing' || room.phase === 'countdown';
 const totalScore = (p) => sum(p.rounds, (r) => r.score) + (inPlay() ? p.score : 0);
 const totalCorrect = (p) => sum(p.rounds, (r) => r.correct) + (inPlay() ? p.correct : 0);
-const freshStats = () => ({ score: 0, correct: 0, wrong: 0, skipped: 0, streak: 0, bestStreak: 0, fire: false, idx: 0, finished: false, finishedAt: 0 });
+const freshStats = () => ({ qs: [], score: 0, correct: 0, wrong: 0, skipped: 0, streak: 0, bestStreak: 0, fire: false, idx: 0, finished: false, finishedAt: 0 });
 
 function scramble(word) {
   const pos = [], letters = [];
@@ -51,6 +50,17 @@ function scramble(word) {
   const chars = [...word];
   pos.forEach((p, i) => { chars[p] = out[i]; });
   return chars.join('');
+}
+
+/* Urutan soal acak per pemain. Pola posisi kata bonus (> BONUS_LEN huruf) dibuat sama untuk semua
+   pemain agar peluang poinnya setara, tetapi kata yang muncul di tiap posisi berbeda-beda. */
+function makePattern(words) {
+  return shuffle(words.map((w) => w.length > CFG.BONUS_LEN));
+}
+function buildQuestions(words, pattern) {
+  const bonus = shuffle(words.filter((w) => w.length > CFG.BONUS_LEN));
+  const normal = shuffle(words.filter((w) => w.length <= CFG.BONUS_LEN));
+  return pattern.map((isBonus) => { const w = isBonus ? bonus.pop() : normal.pop(); return { word: w, scrambled: scramble(w) }; });
 }
 
 /* ---------- ranking ---------- */
@@ -69,7 +79,7 @@ function computeRanks() {
 const isConnected = (key) => { for (const s of streams) if (s.key === key) return true; return false; };
 
 /* ---------- tampilan (view) ---------- */
-const qView = (p) => { const q = room.questions[p.idx]; return q ? { n: p.idx + 1, scrambled: q.scrambled, bonus: q.word.length > CFG.BONUS_LEN } : null; };
+const qView = (p) => { const q = p.qs[p.idx]; return q ? { n: p.idx + 1, scrambled: q.scrambled, bonus: q.word.length > CFG.BONUS_LEN } : null; };
 const finishedCount = () => { let n = 0; for (const p of room.players.values()) if (p.finished) n++; return n; };
 const roundNo = () => room.played.length + (room.phase === 'lobby' || inPlay() ? 1 : 0);
 
@@ -128,10 +138,10 @@ setInterval(() => { for (const s of streams) { try { s.res.write(': ping\n\n'); 
 
 /* ---------- logika game ---------- */
 function startGame() {
-  room.questions = shuffle(WORDS[room.category]).map((w) => ({ word: w, scrambled: scramble(w) }));
+  const words = WORDS[room.category], pattern = makePattern(words);
   room.phase = 'countdown';
   room.startAt = Date.now() + CFG.COUNTDOWN * 1000;
-  for (const p of room.players.values()) Object.assign(p, freshStats(), { endsAt: room.startAt + CFG.TIME * 1000 });
+  for (const p of room.players.values()) Object.assign(p, freshStats(), { qs: buildQuestions(words, pattern), endsAt: room.startAt + CFG.TIME * 1000 });
   const round = room.round;
   clearTimeout(beginTimer);
   beginTimer = setTimeout(() => { if (room.round === round && room.phase === 'countdown') { room.phase = 'playing'; pushAll(); } }, CFG.COUNTDOWN * 1000);
@@ -168,7 +178,7 @@ function handleAnswer(p, text, skip) {
   const now = Date.now();
   if (room.phase !== 'playing' || p.finished || now < room.startAt) return { error: 'Game belum berjalan.' };
   if (now >= p.endsAt + CFG.GRACE_MS) { finishPlayer(p); return { view: playerView(p), result: { late: true } }; }
-  const q = room.questions[p.idx];
+  const q = p.qs[p.idx];
   let result;
   if (skip) {
     p.skipped++; p.streak = 0; p.fire = false; result = { skipped: true };
@@ -184,7 +194,7 @@ function handleAnswer(p, text, skip) {
     p.wrong++; p.streak = 0; p.fire = false; result = { correct: false, word: q.word };
   }
   p.idx++; gmDirty = true;
-  if (p.idx >= room.questions.length) finishPlayer(p);
+  if (p.idx >= p.qs.length) finishPlayer(p);
   return { view: playerView(p), result };
 }
 
@@ -313,7 +323,7 @@ const server = http.createServer(async (req, res) => {
     if (act === 'next') { // lanjut ke kategori berikutnya, skor akumulasi tetap
       if (room.phase !== 'finished') return bad('Belum ada hasil ronde.');
       clearTimeout(beginTimer);
-      room.phase = 'lobby'; room.category = null; room.round++; room.questions = [];
+      room.phase = 'lobby'; room.category = null; room.round++;
       room.totalRounds = Math.max(room.totalRounds, room.played.length + 1);
       for (const p of room.players.values()) Object.assign(p, freshStats());
       pushAll(); return ok();
@@ -325,14 +335,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (act === 'reset') { // seri baru: peserta tetap, semua skor dikosongkan
       clearTimeout(beginTimer);
-      room.phase = 'lobby'; room.category = null; room.round++; room.played = []; room.questions = [];
+      room.phase = 'lobby'; room.category = null; room.round++; room.played = [];
       for (const p of room.players.values()) { Object.assign(p, freshStats()); p.rounds = []; }
       pushAll(); return ok();
     }
     if (act === 'clear') {
       clearTimeout(beginTimer); kickStreams(null);
       room.players.clear(); byToken.clear();
-      room.phase = 'lobby'; room.category = null; room.round++; room.played = []; room.questions = [];
+      room.phase = 'lobby'; room.category = null; room.round++; room.played = [];
       pushAll(); return ok();
     }
     if (act === 'kick') {
